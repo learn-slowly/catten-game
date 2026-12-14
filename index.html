@@ -125,7 +125,7 @@ const meow = () => { beep(880, .12, 'triangle'); setTimeout(() => beep(660, .18,
 // 배경음악: 짧은 가락을 계속 되풀이 (0은 쉼표)
 const MEL = [72,0,76,79, 76,0,74,72, 74,0,77,81, 79,0,76,74, 72,0,76,79, 81,79,76,74, 72,74,76,74, 72,0,0,0];
 const BASS = [48,0,55,0, 48,0,55,0, 50,0,57,0, 55,0,55,0, 48,0,55,0, 53,0,55,0, 48,0,55,0, 48,0,48,0];
-const STEP = .2;
+const STEP = .14;
 let bgm = null, nextT = 0, step = 0;
 function tone(midi, t, dur, type, vol) {
   const o = actx.createOscillator(), g = actx.createGain();
@@ -141,8 +141,8 @@ function bgmStart() {
   bgm = setInterval(() => {
     while (nextT < actx.currentTime + .25) {
       const i = step % MEL.length;
-      if (MEL[i]) tone(MEL[i], nextT, .16, 'square', .03);
-      if (BASS[i]) tone(BASS[i], nextT, .3, 'triangle', .07);
+      if (MEL[i]) tone(MEL[i], nextT, .12, 'square', .03);
+      if (BASS[i]) tone(BASS[i], nextT, .22, 'triangle', .07);
       nextT += STEP; step++;
     }
   }, 60);
