@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>catten-game</title>
+<meta name="claude:search" content="고양이 숫자 퍼즐 게임. 10줄 17칸 판에서 네모를 끌어 숫자 합을 10으로 만들면 그 안의 고양이를 모은다. 2분 제한 시간, 최고 점수, 효과음이 있는 사과 게임·숫자 합 10 퍼즐류 게임.">
 <style>
   :root {
     --bg: #fbf4ea; --panel: #fffaf3; --ink: #3b2f2a; --sub: #8a7a70;
@@ -90,7 +91,8 @@ const CAT_SVG = `<svg viewBox="0 0 100 100"><path d="M14 40 L18 6 L42 26 L58 26 
 const $ = id => document.getElementById(id);
 const board = $('board'), box = $('box');
 let cells = [], score = 0, timeLeft = LIMIT, timer = null, playing = false, soundOn = true;
-let best = Number(localStorage.getItem('catten-best') || 0);
+let best = 0;
+try { best = Number(localStorage.getItem('catten-best') || 0); } catch (e) {}
 $('best').textContent = best;
 
 // 판 만들기
@@ -111,7 +113,7 @@ function build() {
 let actx = null;
 function beep(freq, dur, type = 'sine', vol = .15) {
   if (!soundOn) return;
-  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   const o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.value = freq;
   g.gain.setValueAtTime(vol, actx.currentTime);
@@ -178,7 +180,7 @@ function begin() {
 function end() {
   clearInterval(timer); playing = false; start = null; box.style.display = 'none';
   const newBest = score > best;
-  if (newBest) { best = score; localStorage.setItem('catten-best', best); $('best').textContent = best; }
+  if (newBest) { best = score; try { localStorage.setItem('catten-best', best); } catch (e) {} $('best').textContent = best; }
   $('ovTitle').textContent = newBest ? '🎉 최고 기록!' : '시간 끝!';
   $('ovScore').style.display = 'block'; $('ovScore').textContent = `🐱 ${score}마리`;
   $('ovText').innerHTML = `최고 기록은 ${best}마리예요.`;
