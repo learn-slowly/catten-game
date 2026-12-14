@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>catten-game</title>
+<style>
+  :root {
+    --bg: #fbf4ea; --panel: #fffaf3; --ink: #3b2f2a; --sub: #8a7a70;
+    --line: #eadfd2; --cat: #f2a65a; --cat-dark: #d9823a; --ok: #2fb36d; --no: #9c9c9c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    display: flex; justify-content: center; align-items: flex-start; padding: 24px 12px;
+    user-select: none; -webkit-user-select: none;
+  }
+  .wrap { width: min(1000px, 100%); }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  .bar {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-bottom: 10px;
+  }
+  .chip { background: #fde9d3; border-radius: 8px; padding: 6px 10px; font-weight: 700; }
+  .time { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
+  .track { flex: 1; height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .fill { height: 100%; width: 100%; background: var(--ok); transition: width .2s linear; }
+  .fill.low { background: #e0564b; }
+  button {
+    font: inherit; border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer;
+    background: var(--ink); color: #fff; font-weight: 600;
+  }
+  button.ghost { background: #efe4d7; color: var(--ink); }
+  .stage { position: relative; }
+  .board {
+    position: relative; display: grid; grid-template-columns: repeat(17, 1fr); gap: 2px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px;
+    touch-action: none;
+  }
+  .cell { aspect-ratio: 1; position: relative; }
+  .cat { position: absolute; inset: 0; transition: transform .15s, opacity .25s; }
+  .cat svg { width: 100%; height: 100%; display: block; }
+  .cat span {
+    position: absolute; left: 0; right: 0; top: 44%; text-align: center;
+    font-weight: 800; color: #fff; font-size: clamp(11px, 2.1vw, 20px); text-shadow: 0 1px 0 var(--cat-dark);
+  }
+  .cell.sel .cat { transform: scale(1.08); }
+  .cell.gone .cat { opacity: 0; transform: scale(.4) translateY(-10px); }
+  .box { position: absolute; border: 3px solid var(--no); border-radius: 6px; background: rgba(0,0,0,.04); pointer-events: none; display: none; }
+  .box.ok { border-color: var(--ok); background: rgba(47,179,109,.12); }
+  .overlay {
+    position: absolute; inset: 0; border-radius: 14px; background: rgba(251,244,234,.94);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center;
+  }
+  .overlay.hide { display: none; }
+  .overlay h2 { margin: 0; font-size: 28px; }
+  .overlay p { margin: 0; color: var(--sub); line-height: 1.6; }
+  .overlay .big { font-size: 48px; font-weight: 800; color: var(--ink); }
+  .overlay button { font-size: 18px; padding: 12px 28px; }
+  .help { color: var(--sub); font-size: 14px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🐱 catten-game</h1>
+  <div class="bar">
+    <span class="chip">최고 <b id="best">0</b></span>
+    <span class="chip">모은 고양이 <b id="score">0</b></span>
+    <div class="time">남은 시간 <b id="clock">2:00</b><div class="track"><div class="fill" id="fill"></div></div></div>
+    <button class="ghost" id="sound">🔊</button>
+    <button id="restart">다시하기</button>
+  </div>
+  <div class="stage">
+    <div class="board" id="board"><div class="box" id="box"></div></div>
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">고양이를 모아요</h2>
+      <div class="big" id="ovScore" style="display:none"></div>
+      <p id="ovText">네모를 끌어서 숫자 합을 <b>10</b>으로 만들면<br>그 안의 고양이를 모을 수 있어요. 제한 시간은 2분!</p>
+      <button id="start">시작하기</button>
+    </div>
+  </div>
+  <div class="help">네모 안 숫자의 합이 정확히 10이면 테두리가 초록색으로 바뀌어요.</div>
+</div>
+
+<script>
+const ROWS = 10, COLS = 17, LIMIT = 120;
+const CAT_SVG = `<svg viewBox="0 0 100 100"><path d="M14 40 L18 6 L42 26 L58 26 L82 6 L86 40 Q92 56 88 72 Q80 94 50 94 Q20 94 12 72 Q8 56 14 40 Z" fill="var(--cat)" stroke="var(--cat-dark)" stroke-width="3"/><path d="M22 14 L36 27 L24 32 Z M78 14 L64 27 L76 32 Z" fill="#f7c9b4"/><circle cx="33" cy="43" r="4" fill="#3b2f2a"/><circle cx="67" cy="43" r="4" fill="#3b2f2a"/><path d="M6 60 L24 62 M6 70 L24 67 M94 60 L76 62 M94 70 L76 67" stroke="#3b2f2a" stroke-width="2" stroke-linecap="round"/></svg>`;
+
+const $ = id => document.getElementById(id);
+const board = $('board'), box = $('box');
+let cells = [], score = 0, timeLeft = LIMIT, timer = null, playing = false, soundOn = true;
+let best = Number(localStorage.getItem('catten-best') || 0);
+$('best').textContent = best;
+
+// 판 만들기
+function build() {
+  board.querySelectorAll('.cell').forEach(c => c.remove());
+  cells = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const n = 1 + Math.floor(Math.random() * 9);
+    const el = document.createElement('div');
+    el.className = 'cell';
+    el.innerHTML = `<div class="cat">${CAT_SVG}<span>${n}</span></div>`;
+    board.appendChild(el);
+    cells.push({ el, n, gone: false });
+  }
+}
+
+// 효과음
+let actx = null;
+function beep(freq, dur, type = 'sine', vol = .15) {
+  if (!soundOn) return;
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + dur);
+  o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+}
+const meow = () => { beep(880, .12, 'triangle'); setTimeout(() => beep(660, .18, 'triangle'), 90); };
+
+// 끌기
+let start = null, picked = [];
+function point(e) {
+  const r = board.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+function pick(a, b) {
+  const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+  Object.assign(box.style, { display: 'block', left: x1 + 'px', top: y1 + 'px', width: (x2 - x1) + 'px', height: (y2 - y1) + 'px' });
+  const br = board.getBoundingClientRect();
+  picked = [];
+  let sum = 0;
+  for (const c of cells) {
+    const r = c.el.getBoundingClientRect();
+    const cx = r.left - br.left + r.width / 2, cy = r.top - br.top + r.height / 2;
+    const inside = cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2;
+    c.el.classList.toggle('sel', inside && !c.gone);
+    if (inside && !c.gone) { picked.push(c); sum += c.n; }
+  }
+  box.classList.toggle('ok', sum === 10);
+  return sum;
+}
+board.addEventListener('pointerdown', e => {
+  if (!playing) return;
+  board.setPointerCapture(e.pointerId);
+  start = point(e); pick(start, start);
+});
+board.addEventListener('pointermove', e => { if (start) pick(start, point(e)); });
+function release(e) {
+  if (!start) return;
+  const sum = pick(start, point(e));
+  if (sum === 10) {
+    picked.forEach(c => { c.gone = true; c.el.classList.add('gone'); });
+    score += picked.length; $('score').textContent = score; meow();
+  }
+  cells.forEach(c => c.el.classList.remove('sel'));
+  box.style.display = 'none'; box.classList.remove('ok'); start = null;
+}
+board.addEventListener('pointerup', release);
+board.addEventListener('pointercancel', release);
+
+// 시간
+function tick() {
+  timeLeft--;
+  const m = Math.floor(timeLeft / 60), s = String(timeLeft % 60).padStart(2, '0');
+  $('clock').textContent = `${m}:${s}`;
+  $('fill').style.width = (timeLeft / LIMIT * 100) + '%';
+  $('fill').classList.toggle('low', timeLeft <= 15);
+  if (timeLeft <= 0) end();
+}
+function begin() {
+  build(); score = 0; timeLeft = LIMIT + 1; playing = true;
+  $('score').textContent = 0; $('overlay').classList.add('hide');
+  clearInterval(timer); tick(); timer = setInterval(tick, 1000);
+}
+function end() {
+  clearInterval(timer); playing = false; start = null; box.style.display = 'none';
+  const newBest = score > best;
+  if (newBest) { best = score; localStorage.setItem('catten-best', best); $('best').textContent = best; }
+  $('ovTitle').textContent = newBest ? '🎉 최고 기록!' : '시간 끝!';
+  $('ovScore').style.display = 'block'; $('ovScore').textContent = `🐱 ${score}마리`;
+  $('ovText').innerHTML = `최고 기록은 ${best}마리예요.`;
+  $('start').textContent = '한 번 더';
+  $('overlay').classList.remove('hide');
+  beep(523, .15); setTimeout(() => beep(392, .3), 150);
+}
+
+$('start').onclick = begin;
+$('restart').onclick = begin;
+$('sound').onclick = () => { soundOn = !soundOn; $('sound').textContent = soundOn ? '🔊' : '🔇'; };
+build();
+</script>
+</body>
+</html>
