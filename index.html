@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>catten-game</title>
-<meta name="claude:search" content="고양이 숫자 퍼즐 게임. 10줄 17칸 판에서 네모를 끌어 숫자 합을 10으로 만들면 그 안의 고양이를 모은다. 2분 제한 시간, 최고 점수, 효과음이 있는 사과 게임·숫자 합 10 퍼즐류 게임.">
+<meta name="claude:search" content="고양이 숫자 퍼즐 게임. 10줄 17칸 판에서 네모를 끌어 숫자 합을 10으로 만들면 그 안의 고양이를 모은다. 20, 30처럼 10의 배수로도 묶는 모드가 있다. 2분 제한 시간, 최고 점수, 효과음과 배경음악이 있는 사과 게임·숫자 합 10 퍼즐류 게임.">
 <style>
   :root {
     --bg: #fbf4ea; --panel: #fffaf3; --ink: #3b2f2a; --sub: #8a7a70;
@@ -59,6 +59,9 @@
   .overlay p { margin: 0; color: var(--sub); line-height: 1.6; }
   .overlay .big { font-size: 48px; font-weight: 800; color: var(--ink); }
   .overlay button { font-size: 18px; padding: 12px 28px; }
+  .modes { display: flex; gap: 8px; }
+  .modes button { background: #efe4d7; color: var(--ink); font-size: 16px; padding: 10px 16px; }
+  .modes button.on { background: var(--cat); color: #fff; }
   .help { color: var(--sub); font-size: 14px; margin-top: 10px; }
 </style>
 </head>
@@ -66,6 +69,7 @@
 <div class="wrap">
   <h1>🐱 catten-game</h1>
   <div class="bar">
+    <span class="chip" id="modeLabel">합 10</span>
     <span class="chip">최고 <b id="best">0</b></span>
     <span class="chip">모은 고양이 <b id="score">0</b></span>
     <div class="time">남은 시간 <b id="clock">2:00</b><div class="track"><div class="fill" id="fill"></div></div></div>
@@ -77,11 +81,12 @@
     <div class="overlay" id="overlay">
       <h2 id="ovTitle">고양이를 모아요</h2>
       <div class="big" id="ovScore" style="display:none"></div>
-      <p id="ovText">네모를 끌어서 숫자 합을 <b>10</b>으로 만들면<br>그 안의 고양이를 모을 수 있어요. 제한 시간은 2분!</p>
+      <p id="ovText">네모를 끌어서 숫자 합을 <b>10</b>으로 만들면<br>그 안의 고양이를 모을 수 있어요. 제한 시간은 2분!<br>"10의 배수" 모드에서는 20, 30…도 묶여요.</p>
+      <div class="modes"><button id="mTen" class="on">합 10</button><button id="mMulti">10의 배수</button></div>
       <button id="start">시작하기</button>
     </div>
   </div>
-  <div class="help">네모 안 숫자의 합이 정확히 10이면 테두리가 초록색으로 바뀌어요.</div>
+  <div class="help">네모 안 숫자의 합이 10이면(10의 배수 모드에서는 10, 20, 30…이면) 테두리가 초록색으로 바뀌어요.</div>
 </div>
 
 <script>
@@ -91,9 +96,23 @@ const CAT_SVG = `<svg viewBox="0 0 100 100"><path d="M14 40 L18 6 L42 26 L58 26 
 const $ = id => document.getElementById(id);
 const board = $('board'), box = $('box');
 let cells = [], score = 0, timeLeft = LIMIT, timer = null, playing = false, soundOn = true;
-let best = 0;
-try { best = Number(localStorage.getItem('catten-best') || 0); } catch (e) {}
-$('best').textContent = best;
+// 모드: ten(합 10) / multi(10의 배수). 최고 점수는 모드별로 따로 저장
+let mode = 'ten', best = 0;
+const bestKey = () => mode === 'ten' ? 'catten-best' : 'catten-best-multi';
+const isGood = sum => mode === 'ten' ? sum === 10 : sum > 0 && sum % 10 === 0;
+function loadBest() {
+  best = 0;
+  try { best = Number(localStorage.getItem(bestKey()) || 0); } catch (e) {}
+  $('best').textContent = best;
+}
+function setMode(m) {
+  mode = m;
+  $('mTen').classList.toggle('on', m === 'ten');
+  $('mMulti').classList.toggle('on', m === 'multi');
+  $('modeLabel').textContent = m === 'ten' ? '합 10' : '10의 배수';
+  loadBest();
+}
+loadBest();
 
 // 판 만들기
 function build() {
@@ -168,7 +187,7 @@ function pick(a, b) {
     c.el.classList.toggle('sel', inside && !c.gone);
     if (inside && !c.gone) { picked.push(c); sum += c.n; }
   }
-  box.classList.toggle('ok', sum === 10);
+  box.classList.toggle('ok', isGood(sum));
   return sum;
 }
 board.addEventListener('pointerdown', e => {
@@ -180,7 +199,7 @@ board.addEventListener('pointermove', e => { if (start) pick(start, point(e)); }
 function release(e) {
   if (!start) return;
   const sum = pick(start, point(e));
-  if (sum === 10) {
+  if (isGood(sum)) {
     picked.forEach(c => { c.gone = true; c.el.classList.add('gone'); });
     score += picked.length; $('score').textContent = score; meow();
   }
@@ -209,10 +228,10 @@ function end() {
   clearInterval(timer); playing = false; start = null; box.style.display = 'none';
   bgmStop();
   const newBest = score > best;
-  if (newBest) { best = score; try { localStorage.setItem('catten-best', best); } catch (e) {} $('best').textContent = best; }
+  if (newBest) { best = score; try { localStorage.setItem(bestKey(), best); } catch (e) {} $('best').textContent = best; }
   $('ovTitle').textContent = newBest ? '🎉 최고 기록!' : '시간 끝!';
   $('ovScore').style.display = 'block'; $('ovScore').textContent = `🐱 ${score}마리`;
-  $('ovText').innerHTML = `최고 기록은 ${best}마리예요.`;
+  $('ovText').textContent = `${$('modeLabel').textContent} 모드 최고 기록은 ${best}마리예요.`;
   $('start').textContent = '한 번 더';
   $('overlay').classList.remove('hide');
   beep(523, .15); setTimeout(() => beep(392, .3), 150);
@@ -220,6 +239,8 @@ function end() {
 
 $('start').onclick = begin;
 $('restart').onclick = begin;
+$('mTen').onclick = () => setMode('ten');
+$('mMulti').onclick = () => setMode('multi');
 $('sound').onclick = () => {
   soundOn = !soundOn; $('sound').textContent = soundOn ? '🔊' : '🔇';
   if (!soundOn) bgmStop(); else if (playing) bgmStart();
